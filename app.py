@@ -26,6 +26,7 @@ import paths
 import render as R
 import batch as B
 
+APP_VERSION = '1.1'
 PORT = 8777
 HTTPD = None
 CFG = None
@@ -428,9 +429,12 @@ a{color:var(--cyan)}
 .selrow .len{margin-left:auto;color:var(--dim)}
 .selrow .len b{color:var(--cyan)}
 .waveinfo code{background:#0e1216;padding:1px 4px;border-radius:3px;color:#9fb4c4;font-size:11px}
+.hint{display:flex;align-items:center;gap:8px;margin-top:5px;font-size:11px;color:#6b7b8c}
+.hint span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}
+button.mini{padding:2px 8px;font-size:11px;border-radius:5px}
 </style></head><body>
 <header>
-  <h1>GP BASE 生成器</h1>
+  <h1>GP BASE 生成器 <span id="ver" style="font-size:11px;color:#5c6b7a"></span></h1>
   <span>左侧改字 → 右侧实时预览 → 满意再出片</span>
   <div class="sp"></div>
   <button class="small" id="showlog">查看日志</button>
@@ -456,6 +460,7 @@ a{color:var(--cyan)}
       <select id="bgm"></select>
       <button class="small" id="play">▶ 试听</button>
     </div>
+    <div class="hint"><span id="bgmDir"></span><button class="mini" id="reloadList">刷新列表</button></div>
     <div class="wavebox">
       <canvas id="wave"></canvas>
       <div class="selrow">
@@ -517,22 +522,44 @@ let audio=new Audio(), info=null, sel={start:0,end:12}, dragging=null, W=0, H=62
 function fmt(t){ t=Math.max(0,t||0); const m=Math.floor(t/60), s=t-m*60;
   return m+':'+(s<10?'0':'')+s.toFixed(1); }
 
+function fillLists(keepBgm, keepLogo){
+  const bgm=document.getElementById('bgm'), lg=document.getElementById('logo');
+  const cv=keepBgm!==undefined?keepBgm:bgm.value;
+  const cl=keepLogo!==undefined?keepLogo:lg.value;
+  bgm.innerHTML=opts.bgm.length?opts.bgm.map(f=>`<option>${f}</option>`).join('')
+                              :'<option value="">（bgm 文件夹为空）</option>';
+  if(cv && opts.bgm.indexOf(cv)>=0) bgm.value=cv;
+  if(opts.cfg.bgm_name && opts.bgm.indexOf(opts.cfg.bgm_name)>=0) bgm.value=opts.cfg.bgm_name;
+  lg.innerHTML='<option value="">默认（config 指定）</option>'+
+               opts.logo.map(f=>`<option>${f}</option>`).join('');
+  if(cl && opts.logo.indexOf(cl)>=0) lg.value=cl;
+  document.getElementById('bgmDir').textContent = opts.dirs ? ('读取自 ' + opts.dirs.bgm) : '';
+  document.getElementById('bgmDir').title = opts.dirs ? opts.dirs.bgm : '';
+  if(opts.version) document.getElementById('ver').textContent = 'v' + opts.version;
+}
+
+async function refreshLists(){
+  const r=await fetch('/api/options'); const old=opts; opts=await r.json();
+  fillLists();
+  if(opts.bgm.length && (!old || old.bgm.join()!==opts.bgm.join())){
+    await loadBgm(document.getElementById('bgm').value);
+  }
+}
+
+document.getElementById('reloadList').addEventListener('click', refreshLists);
+window.addEventListener('focus', ()=>{ refreshLists(); });
+
 async function boot(){
   const r=await fetch('/api/options'); opts=await r.json();
   for(const k of F) document.getElementById(k).value=opts.defaults[k];
-  const bgm=document.getElementById('bgm');
-  bgm.innerHTML=opts.bgm.length?opts.bgm.map(f=>`<option>${f}</option>`).join('')
-                              :'<option value="">（bgm 文件夹为空）</option>';
-  if(opts.cfg.bgm_name) bgm.value=opts.cfg.bgm_name;
-  const lg=document.getElementById('logo');
-  lg.innerHTML='<option value="">默认（config 指定）</option>'+
-               opts.logo.map(f=>`<option>${f}</option>`).join('');
+  fillLists();
   try{
     const rr=await fetch('/api/out'); const jo=await rr.json();
     document.getElementById('outDir').value=jo.path||'';
   }catch(e){}
   sizeCanvas();
-  if(bgm.value) await loadBgm(bgm.value);
+  const sel=document.getElementById('bgm');
+  if(sel.value) await loadBgm(sel.value);
   preview();
 }
 
@@ -749,7 +776,7 @@ document.getElementById('openOut').addEventListener('click', ()=>{
 document.getElementById('quitBtn').addEventListener('click', async ()=>{
   if(!confirm('关闭程序？正在渲染的任务会中断。')) return;
   try{ await fetch('/api/quit'); }catch(e){}
-  document.body.innerHTML='<div style="padding:60px;text-align:center;color:#8b98a6;font:16px 'Microsoft YaHei'">'+
+  document.body.innerHTML='<div style="padding:60px;text-align:center;color:#8b98a6;font:16px Microsoft YaHei">'+
     '程序已关闭，可以关掉这个页面了。</div>';
 });
 document.getElementById('showlog').addEventListener('click',async()=>{
@@ -852,6 +879,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, PAGE, 'text/html; charset=utf-8')
         if p == '/api/options':
             return self._send(200, {'bgm': list_bgm(), 'logo': list_logo(),
+                                    'version': APP_VERSION,
+                                    'dirs': {'bgm': paths.ext('bgm'),
+                                             'logo': paths.ext('logo'),
+                                             'out': CFG['out_dir']},
                                     'defaults': DEFAULTS,
                                     'cfg': {'duration_sec': CFG['duration_sec'],
                                             'bgm_name': CFG.get('bgm_name', ''),
@@ -1010,7 +1041,10 @@ def main():
     log.info('字体      : %s', R.FONT_MAIN)
     log.info('底图      : %s', R.PLATE)
     log.info('输出      : %d x %d @ %sfps', CFG['width'], CFG['height'], CFG['fps'])
-    log.info('BGM 列表  : %s', list_bgm() or '（空）')
+    log.info('版本      : v%s', APP_VERSION)
+    log.info('bgm 目录  : %s  -> %s', paths.ext('bgm'), list_bgm() or '（空）')
+    log.info('logo 目录 : %s  -> %s', paths.ext('logo'), list_logo() or '（空）')
+    log.info('输出目录  : %s', CFG['out_dir'])
 
     if not port_free(PORT):
         log.warning('端口 %d 已被占用，直接打开浏览器', PORT)
