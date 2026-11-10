@@ -292,8 +292,9 @@ def render_preview(payload, w=760):
     except Exception:
         log.warning('预览频谱失败\n%s', traceback.format_exc())
     if sp is None:
-        sp = np.full(128, 0.45, dtype=np.float32)
-    blk = R.render_blocks_only(q, sp[len(sp) // 3])
+        sp = np.full((1, 128), 0.45, dtype=np.float32)
+    row = sp[0] if getattr(sp, 'ndim', 2) == 1 else sp[len(sp) // 3]
+    blk = R.render_blocks_only(q, row)
     return Image.alpha_composite(im.convert('RGBA'), blk).convert('RGB')
 
 
@@ -334,7 +335,9 @@ def worker(job_id, payload):
             else:
                 s2 = get_spectrum(payload.get('bgm'), start, dur, True)
                 pad = np.zeros((int(round(t_card * fps)), 128), np.float32)
-                sp = np.vstack([pad, s2]) if s2 is not None else pad
+                if s2 is None:
+                    s2 = np.zeros((int(round(dur * fps)), 128), np.float32)
+                sp = np.vstack([pad, s2])
         else:
             sp = np.zeros((int(round(total * fps)), 128), np.float32)
         n = len(sp)
@@ -981,6 +984,7 @@ def main():
     global CFG
     setup_logging()
     paths.ensure_dirs()
+    paths.seed_assets()
     CFG = B.load_config()
     st = load_settings()
     if st.get('out_dir'):

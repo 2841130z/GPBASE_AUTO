@@ -1,7 +1,6 @@
 {
   "font": "",
   "logo": "",
-  "bgm_name": "",
   "bgm_start_sec": 30,
   "width": 1080,
   "height": 1800,
@@ -26,6 +25,5 @@
     "step": 0.28,
     "dur": 0.28,
     "cursor": true
-  },
-  "bgm": ""
+  }
 }

@@ -203,6 +203,9 @@ def build_audio(logo_path, logo_dur, bgm_path, start, card_dur, delay, gap, t_ca
     total = float(t_card) + float(card_dur)
     use_logo = bool(logo_sound and logo_path and logo_dur > 0)
 
+    if not bgm_path:
+        bgm_path = None
+
     if bgm_from == 'card':
         inputs, labels = [], []
         if delay > 0.001:
@@ -217,14 +220,21 @@ def build_audio(logo_path, logo_dur, bgm_path, start, card_dur, delay, gap, t_ca
         if gap > 0.001:
             inputs += _silence(gap, sr)
             labels.append(f'[{len(labels)}:a]')
-        inputs += ['-ss', f'{float(start):.3f}', '-t', f'{float(card_dur):.4f}', '-i', bgm_path]
+        if bgm_path:
+            inputs += ['-ss', f'{float(start):.3f}', '-t', f'{float(card_dur):.4f}',
+                       '-i', bgm_path]
+        else:
+            inputs += _silence(card_dur, sr)
         labels.append(f'[{len(labels)}:a]')
         fc = (f"{''.join(labels)}concat=n={len(labels)}:v=0:a=1,"
               f"aformat=sample_rates={sr}:channel_layouts=stereo[a]")
         cmd = [FFMPEG, '-hide_banner', '-loglevel', 'error', '-y'] + inputs + \
               ['-filter_complex', fc, '-map', '[a]', '-ac', '2', '-ar', str(sr), out_wav]
     else:
-        inputs = ['-ss', f'{float(start):.3f}', '-t', f'{total:.4f}', '-i', bgm_path]
+        if bgm_path:
+            inputs = ['-ss', f'{float(start):.3f}', '-t', f'{total:.4f}', '-i', bgm_path]
+        else:
+            inputs = _silence(total, sr)
         if use_logo:
             inputs += ['-t', f'{logo_dur:.4f}', '-i', logo_path]
             ms = int(round(float(delay) * 1000))

@@ -36,6 +36,29 @@ def ensure_dirs():
         os.makedirs(ext(d), exist_ok=True)
 
 
+def seed_assets():
+    """首次运行：把内置的片头素材放进 logo/（文件夹为空时才做）。"""
+    import shutil
+    dst = ext('logo')
+    try:
+        existing = [f for f in os.listdir(dst)
+                    if not f.lower().endswith(('.txt', '.gitkeep'))]
+    except OSError:
+        return
+    if existing:
+        return
+    src_dir = res('logo')
+    if not os.path.isdir(src_dir):
+        return
+    for f in os.listdir(src_dir):
+        src = os.path.join(src_dir, f)
+        if os.path.isfile(src):
+            try:
+                shutil.copyfile(src, os.path.join(dst, f))
+            except Exception:
+                pass
+
+
 def open_folder(path):
     """在资源管理器里打开目录（跨平台兜底）。"""
     try:
