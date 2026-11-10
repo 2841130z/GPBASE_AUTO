@@ -1,0 +1,30 @@
+{
+  "font": "../PPSE/汉仪综艺体简.TTF",
+  "logo": "../GPBASE软件页面 - 诚哥EG/ppse2.png",
+  "bgm_name": "",
+  "bgm_start_sec": 30,
+  "width": 1080,
+  "height": 1800,
+  "fps": 30,
+  "duration_sec": 12,
+  "crf": 19,
+  "out_dir": "out",
+  "intro": {
+    "enabled": true,
+    "delay": 0.25,
+    "logo_in": 0.45,
+    "logo_hold": 0.85,
+    "gap": 0.1,
+    "card_in": 0.45,
+    "logo_w": 340,
+    "logo_fade_out": 0.22
+  },
+  "plate": "../GPBASE软件页面 - 诚哥EG/底图.png",
+  "reveal": {
+    "enabled": true,
+    "start": 0.2,
+    "step": 0.28,
+    "dur": 0.28,
+    "cursor": true
+  }
+}
