@@ -27,6 +27,7 @@ import render as R
 import batch as B
 
 PORT = 8777
+HTTPD = None
 CFG = None
 JOBS = {}
 LOCK = threading.Lock()
@@ -430,6 +431,7 @@ a{color:var(--cyan)}
   <span>左侧改字 → 右侧实时预览 → 满意再出片</span>
   <div class="sp"></div>
   <button class="small" id="showlog">查看日志</button>
+  <button class="small" id="quitBtn" title="关闭后台服务">退出</button>
 </header>
 <div class="wrap">
   <div class="panel">
@@ -741,6 +743,12 @@ document.getElementById('applyOut').addEventListener('click', async ()=>{
 document.getElementById('openOut').addEventListener('click', ()=>{
   fetch('/api/open_out',{method:'POST',body:'{}'});
 });
+document.getElementById('quitBtn').addEventListener('click', async ()=>{
+  if(!confirm('关闭程序？正在渲染的任务会中断。')) return;
+  try{ await fetch('/api/quit'); }catch(e){}
+  document.body.innerHTML='<div style="padding:60px;text-align:center;color:#8b98a6;font:16px 'Microsoft YaHei'">'+
+    '程序已关闭，可以关掉这个页面了。</div>';
+});
 document.getElementById('showlog').addEventListener('click',async()=>{
   const box=document.getElementById('logbox'); box.classList.toggle('on');
   if(box.classList.contains('on')) await loadLog();
@@ -868,6 +876,20 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(404, {'error': 'no job'})
             return self._send(200, {k: j.get(k) for k in
                                     ('state', 'stage', 'progress', 'file', 'error')})
+        if p == '/api/quit':
+            log.info('用户点了退出，服务关闭')
+            self._send(200, {'ok': True})
+
+            def _bye():
+                time.sleep(0.3)
+                try:
+                    HTTPD.shutdown()
+                except Exception:
+                    pass
+                time.sleep(0.2)
+                os._exit(0)
+            threading.Thread(target=_bye, daemon=True).start()
+            return
         if p == '/api/out':
             return self._send(200, {'path': CFG['out_dir']})
         if p == '/api/log':
@@ -992,8 +1014,10 @@ def main():
         open_browser()
         return 0
 
+    global HTTPD
     srv = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
     srv.daemon_threads = True
+    HTTPD = srv
     log.info('监听 http://127.0.0.1:%d', PORT)
     say(f'GP Base 生成器已启动: http://127.0.0.1:{PORT}')
     say(f'日志: {LOG_PATH}')
