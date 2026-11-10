@@ -143,6 +143,43 @@ gpbase-auto/
 
 中文字会比拉丁字母大一点，程序已自动按字面高对齐（`sprite()` 里的 CJK 判断）。
 
+## 打包成 exe（分发用）
+
+```powershell
+pyinstaller --noconfirm --clean --onefile --noconsole --name GPBase ^
+  --hidden-import imageio_ffmpeg ^
+  --add-data "resources;resources" ^
+  --add-binary "%LOCALAPPDATA%\Programs\Python\Python310\lib\site-packages\imageio_ffmpeg\binaries\ffmpeg-win-x86_64-v9.0.2.exe;imageio_ffmpeg/binaries" ^
+  app.py
+```
+
+产物 `dist/GPBase.exe`，约 **58 MB**，里面已经带了：
+
+- Python 运行时 + numpy + Pillow
+- **ffmpeg**（生成视频全靠它）
+- **字体**（`resources/font.ttf`）
+- **底图**（`resources/plate.png`）和默认 PPSE 标志
+
+所以用户拿到**一个 exe 就能跑**，不用装 Python、不用装 ffmpeg、不用装字体。
+
+首次运行会在 exe 旁边自动长出：
+
+```
+GPBase.exe
+config.json     ← 自动生成，可改尺寸/时长/片头
+bgm/  logo/  out/  logs/
+```
+
+素材（BGM、片头视频）丢进 `bgm/` `logo/` 就会出现在下拉框里。
+
+> 打包产物不进 git（`.gitignore` 里挡了 `dist/ build/ *.spec`）。
+> `resources/font.ttf` 也不进库（汉仪是商业字体），要重新打包时本地放一份即可。
+
+## 输出目录
+
+前端「输出目录」可以改成任意路径（比如 `D:\成品`），点「应用」立即生效并记到 `settings.json`，
+下次启动还在。旁边「打开」按钮直接弹资源管理器。
+
 ## 日志
 
 `logs/app.log`（5MB 滚动 ×3），网页右上角「查看日志」直接看，

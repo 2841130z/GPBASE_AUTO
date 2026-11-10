@@ -1,6 +1,6 @@
 {
-  "font": "../PPSE/汉仪综艺体简.TTF",
-  "logo": "../GPBASE软件页面 - 诚哥EG/ppse2.png",
+  "font": "",
+  "logo": "",
   "bgm_name": "",
   "bgm_start_sec": 30,
   "width": 1080,
@@ -19,12 +19,13 @@
     "logo_w": 340,
     "logo_fade_out": 0.22
   },
-  "plate": "../GPBASE软件页面 - 诚哥EG/底图.png",
+  "plate": "",
   "reveal": {
     "enabled": true,
     "start": 0.2,
     "step": 0.28,
     "dur": 0.28,
     "cursor": true
-  }
+  },
+  "bgm": ""
 }

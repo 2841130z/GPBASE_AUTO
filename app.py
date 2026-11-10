@@ -22,6 +22,7 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import paths
 import render as R
 import batch as B
 
@@ -39,7 +40,7 @@ log = logging.getLogger('gpbase')
 
 def setup_logging():
     global LOG_PATH
-    d = os.path.join(HERE, 'logs')
+    d = paths.ext('logs')
     os.makedirs(d, exist_ok=True)
     LOG_PATH = os.path.join(d, 'app.log')
     fmt = logging.Formatter('%(asctime)s [%(levelname)-7s] %(threadName)-12s %(message)s',
@@ -50,15 +51,31 @@ def setup_logging():
     fh.setLevel(logging.DEBUG)
     fh.setFormatter(fmt)
     log.addHandler(fh)
-    ch = logging.StreamHandler(sys.stdout)
-    ch.setLevel(logging.INFO)
-    ch.setFormatter(fmt)
-    log.addHandler(ch)
+    if sys.stdout is not None:
+        try:
+            ch = logging.StreamHandler(sys.stdout)
+            ch.setLevel(logging.INFO)
+            ch.setFormatter(fmt)
+            log.addHandler(ch)
+        except Exception:
+            pass
 
     def hook(etype, value, tb):
         log.error('未捕获异常:\n' + ''.join(traceback.format_exception(etype, value, tb)))
-        sys.__excepthook__(etype, value, tb)
+        try:
+            sys.__excepthook__(etype, value, tb)
+        except Exception:
+            pass
     sys.excepthook = hook
+
+
+def say(msg):
+    """无控制台（打包成 exe）时也能安全输出。"""
+    try:
+        if sys.stdout is not None:
+            print(msg)
+    except Exception:
+        pass
 
 
 def tail_log(n=300):
@@ -73,7 +90,7 @@ BGM_EXT = ('.mp3', '.wav', '.m4a', '.aac', '.flac', '.ogg', '.mp4')
 
 
 def list_bgm():
-    d = os.path.join(HERE, 'bgm')
+    d = paths.ext('bgm')
     if not os.path.isdir(d):
         return []
     return sorted(f for f in os.listdir(d) if f.lower().endswith(BGM_EXT))
@@ -83,7 +100,7 @@ LOGO_EXT = ('.png', '.webp', '.jpg', '.jpeg') + B.VIDEO_EXT
 
 
 def list_logo():
-    d = os.path.join(HERE, 'logo')
+    d = paths.ext('logo')
     if not os.path.isdir(d):
         return []
     return sorted(f for f in os.listdir(d) if f.lower().endswith(LOGO_EXT))
@@ -131,7 +148,7 @@ def video_frame(path, w, h):
 def bgm_abspath(name):
     if not name:
         return None
-    p = os.path.join(HERE, 'bgm', os.path.basename(name))
+    p = os.path.join(paths.ext('bgm'), os.path.basename(name))
     if os.path.exists(p):
         return p
     return None
@@ -163,6 +180,24 @@ def audio_info(path, buckets=720):
     return info
 
 
+SETTINGS = os.path.join(paths.APP_DIR, 'settings.json')
+
+
+def load_settings():
+    try:
+        return json.load(open(SETTINGS, encoding='utf-8-sig'))
+    except Exception:
+        return {}
+
+
+def save_settings(d):
+    try:
+        with io.open(SETTINGS, 'w', encoding='utf-8') as f:
+            json.dump(d, f, ensure_ascii=False, indent=2)
+    except Exception:
+        log.warning('保存设置失败\n%s', traceback.format_exc())
+
+
 FIELDS = ('builder', 'fighter', 'scale', 'cls', 'model', 'name')
 DEFAULTS = {
     'builder': 'SEI IORI', 'fighter': 'SEI IORI', 'scale': '1/144',
@@ -177,7 +212,7 @@ def norm_spec(payload):
 
 def logo_path_for(name):
     if name:
-        cand = os.path.join(HERE, 'logo', os.path.basename(name))
+        cand = os.path.join(paths.ext('logo'), os.path.basename(name))
         if os.path.exists(cand):
             return cand
     return R.LOGO
@@ -449,6 +484,13 @@ a{color:var(--cyan)}
     </div>
 
     <label>片头素材（图片 / 视频）</label><select id="logo"></select>
+
+    <label>输出目录</label>
+    <div class="row" style="grid-template-columns:1fr 62px 62px">
+      <input id="outDir" spellcheck="false" placeholder="默认在程序目录下的 out">
+      <button class="small" id="applyOut">应用</button>
+      <button class="small" id="openOut">打开</button>
+    </div>
     <div class="btns">
       <button class="primary" id="gen">生成视频</button>
       <button id="refresh">刷新预览</button>
@@ -480,6 +522,10 @@ async function boot(){
   const lg=document.getElementById('logo');
   lg.innerHTML='<option value="">默认（config 指定）</option>'+
                opts.logo.map(f=>`<option>${f}</option>`).join('');
+  try{
+    const rr=await fetch('/api/out'); const jo=await rr.json();
+    document.getElementById('outDir').value=jo.path||'';
+  }catch(e){}
   sizeCanvas();
   if(bgm.value) await loadBgm(bgm.value);
   preview();
@@ -683,6 +729,18 @@ function tab(){
   preview();
 }
 
+document.getElementById('applyOut').addEventListener('click', async ()=>{
+  const p=document.getElementById('outDir').value.trim();
+  const st=document.getElementById('status');
+  const r=await fetch('/api/out',{method:'POST',body:JSON.stringify({path:p})});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){ st.textContent='输出目录设置失败: '+(j.error||''); st.className='status err'; return; }
+  document.getElementById('outDir').value=j.path;
+  st.textContent='输出目录已改为 '+j.path; st.className='status';
+});
+document.getElementById('openOut').addEventListener('click', ()=>{
+  fetch('/api/open_out',{method:'POST',body:'{}'});
+});
 document.getElementById('showlog').addEventListener('click',async()=>{
   const box=document.getElementById('logbox'); box.classList.toggle('on');
   if(box.classList.contains('on')) await loadLog();
@@ -810,6 +868,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(404, {'error': 'no job'})
             return self._send(200, {k: j.get(k) for k in
                                     ('state', 'stage', 'progress', 'file', 'error')})
+        if p == '/api/out':
+            return self._send(200, {'path': CFG['out_dir']})
         if p == '/api/log':
             return self._send(200, tail_log(), 'text/plain; charset=utf-8',
                               {'Cache-Control': 'no-store'})
@@ -849,6 +909,26 @@ class Handler(BaseHTTPRequestHandler):
                 log.error('预览失败: %s\n%s', e, traceback.format_exc())
                 self._send(500, f'{e}', 'text/plain; charset=utf-8')
             return
+        if u.path == '/api/out':
+            raw = (payload.get('path') or '').strip().strip('"')
+            if not raw:
+                return self._send(400, {'error': '路径为空'})
+            newp = os.path.normpath(os.path.expandvars(os.path.expanduser(raw)))
+            try:
+                os.makedirs(newp, exist_ok=True)
+            except Exception as e:
+                log.warning('输出目录不可用: %s (%s)', newp, e)
+                return self._send(400, {'error': f'无法创建目录: {e}'})
+            CFG['out_dir'] = newp
+            st = load_settings()
+            st['out_dir'] = newp
+            save_settings(st)
+            log.info('输出目录改为 %s', newp)
+            return self._send(200, {'path': newp})
+        if u.path == '/api/open_out':
+            ok = paths.open_folder(CFG['out_dir'])
+            log.info('打开输出目录 %s -> %s', CFG['out_dir'], ok)
+            return self._send(200, {'ok': ok, 'path': CFG['out_dir']})
         if u.path == '/api/render':
             jid = uuid.uuid4().hex[:12]
             JOBS[jid] = {'state': 'running', 'stage': '准备', 'progress': 0.0, 't': time.time()}
@@ -860,6 +940,16 @@ class Handler(BaseHTTPRequestHandler):
         self._send(404, 'not found', 'text/plain')
 
 
+def open_browser():
+    if os.environ.get('GPBASE_NO_BROWSER') == '1':
+        return
+    try:
+        import webbrowser
+        webbrowser.open(f'http://127.0.0.1:{PORT}')
+    except Exception:
+        log.warning('打开浏览器失败')
+
+
 def port_free(port):
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         return s.connect_ex(('127.0.0.1', port)) != 0
@@ -868,9 +958,16 @@ def port_free(port):
 def main():
     global CFG
     setup_logging()
+    paths.ensure_dirs()
     CFG = B.load_config()
+    st = load_settings()
+    if st.get('out_dir'):
+        try:
+            os.makedirs(st['out_dir'], exist_ok=True)
+            CFG['out_dir'] = st['out_dir']
+        except Exception:
+            log.warning('保存的输出目录不可用，回退: %s', st.get('out_dir'))
     os.makedirs(CFG['out_dir'], exist_ok=True)
-    os.makedirs(os.path.join(HERE, 'bgm'), exist_ok=True)
     # 清理上次中断留下的临时音频
     for pat in ('_aud_*.wav', '_bgm_*.wav'):
         for f in glob.glob(os.path.join(CFG['out_dir'], pat)):
@@ -890,15 +987,17 @@ def main():
     log.info('BGM 列表  : %s', list_bgm() or '（空）')
 
     if not port_free(PORT):
-        log.warning('端口 %d 已被占用', PORT)
-        print(f'端口 {PORT} 已被占用，可能已经开着了： http://127.0.0.1:{PORT}')
-        return 2
+        log.warning('端口 %d 已被占用，直接打开浏览器', PORT)
+        say(f'端口 {PORT} 已被占用，可能已经开着了： http://127.0.0.1:{PORT}')
+        open_browser()
+        return 0
 
     srv = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
     srv.daemon_threads = True
     log.info('监听 http://127.0.0.1:%d', PORT)
-    print(f'GP Base 生成器已启动: http://127.0.0.1:{PORT}')
-    print(f'日志: {LOG_PATH}')
+    say(f'GP Base 生成器已启动: http://127.0.0.1:{PORT}')
+    say(f'日志: {LOG_PATH}')
+    threading.Timer(0.6, open_browser).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
@@ -910,4 +1009,19 @@ def main():
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except SystemExit:
+        raise
+    except Exception:
+        err = traceback.format_exc()
+        try:
+            setup_logging()
+            log.error('启动失败:\n%s', err)
+        except Exception:
+            pass
+        if getattr(sys, 'frozen', False):
+            paths.message_box('启动失败，详情见日志：\n' + str(LOG_PATH) + '\n\n' + err[-500:])
+        else:
+            print(err)
+        sys.exit(1)

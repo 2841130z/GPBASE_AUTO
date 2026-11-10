@@ -1,6 +1,12 @@
+# ---- 打包产物 ----
+dist/
+build/
+*.spec
+
 # ---- 运行产物 ----
 out/
 logs/
+settings.json
 *.mp4
 *.avi
 *.mov
@@ -15,6 +21,7 @@ logo/*
 底图.png
 *.ttf
 *.otf
+resources/font.ttf
 
 # ---- 生成的效果图 ----
 对比图.png

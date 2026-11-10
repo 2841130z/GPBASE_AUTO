@@ -1,4 +1,4 @@
-﻿"""GP Base 批量视频生成器 v2
+"""GP Base 批量视频生成器 v2
 - 片头：PPSE logo 淡入 → 停顿 → 切黑 → 卡片淡入（时长可配）
 - 频谱：从 BGM 真实计算
 用法: python batch.py [--limit N] [--csv entries.csv]
@@ -7,6 +7,7 @@ import argparse
 import csv
 import json
 import os
+import shutil
 import re
 import subprocess
 import sys
@@ -16,7 +17,9 @@ import numpy as np
 from PIL import Image, ImageEnhance
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+import paths
 import render as R
 
 
@@ -24,23 +27,50 @@ def find_ffmpeg():
     p = os.environ.get('FFMPEG')
     if p and os.path.exists(p):
         return p
+    bundled = paths.res('ffmpeg.exe')
+    if os.path.exists(bundled):
+        return bundled
     try:
         import imageio_ffmpeg
-        return imageio_ffmpeg.get_ffmpeg_exe()
+        exe = imageio_ffmpeg.get_ffmpeg_exe()
+        if exe and os.path.exists(exe):
+            return exe
     except Exception:
-        return 'ffmpeg'
+        pass
+    return 'ffmpeg'
 
 
 FFMPEG = find_ffmpeg()
 
 
+def _resolve(p, default_parts):
+    """先找程序目录下的相对路径，再退回内置资源。"""
+    if p:
+        q = p if os.path.isabs(p) else os.path.join(paths.APP_DIR, p)
+        if os.path.exists(q):
+            return os.path.normpath(q)
+    r = paths.res(*default_parts)
+    return r if os.path.exists(r) else None
+
+
 def load_config(path=None):
-    path = path or os.path.join(HERE, 'config.json')
+    path = path or os.path.join(paths.APP_DIR, 'config.json')
+    if not os.path.exists(path):
+        # 首次运行：从内置模板复制一份到程序目录，方便用户改
+        tpl = paths.res('config.json')
+        try:
+            shutil.copyfile(tpl, path)
+        except Exception:
+            path = tpl
     cfg = json.load(open(path, encoding='utf-8-sig'))
-    for k in ('font', 'logo', 'plate', 'bgm'):
-        if cfg.get(k):
-            cfg[k] = os.path.normpath(os.path.join(HERE, cfg[k]))
-    cfg['out_dir'] = os.path.normpath(os.path.join(HERE, cfg.get('out_dir', 'out')))
+    cfg['font'] = _resolve(cfg.get('font'), ('font.ttf',))
+    cfg['plate'] = _resolve(cfg.get('plate'), ('plate.png',))
+    cfg['logo'] = _resolve(cfg.get('logo'), ('ppse.png',))
+    if cfg.get('bgm'):
+        b = cfg['bgm'] if os.path.isabs(cfg['bgm']) else os.path.join(paths.APP_DIR, cfg['bgm'])
+        cfg['bgm'] = os.path.normpath(b)
+    od = cfg.get('out_dir') or 'out'
+    cfg['out_dir'] = od if os.path.isabs(od) else os.path.join(paths.APP_DIR, od)
     if cfg.get('font') and os.path.exists(cfg['font']):
         R.FONT_MAIN = cfg['font']
     if cfg.get('plate') and os.path.exists(cfg['plate']):
@@ -51,7 +81,7 @@ def load_config(path=None):
 def resolve_bgm(cfg, name=None):
     """返回 BGM 绝对路径：优先 bgm/ 目录，其次 config.bgm。"""
     if name:
-        cand = os.path.join(HERE, 'bgm', name)
+        cand = os.path.join(paths.ext('bgm'), name)
         if os.path.exists(cand):
             return cand
     b = cfg.get('bgm')
@@ -271,7 +301,7 @@ def render_video(spec, sp, wav, out_mp4, cfg, progress=None, logo_name=None):
     intro = cfg.get('intro') or {'enabled': False}
     logo_path = None
     if logo_name:
-        cand = os.path.join(HERE, 'logo', os.path.basename(logo_name))
+        cand = os.path.join(paths.ext('logo'), os.path.basename(logo_name))
         if os.path.exists(cand):
             logo_path = cand
 

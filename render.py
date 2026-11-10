@@ -4,10 +4,12 @@
 import os
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 
-BASE = r'C:\Users\zjq\Desktop\pixiv\建模\GP Base'
-FONT_MAIN = os.path.join(BASE, r'PPSE\汉仪综艺体简.TTF')
-PLATE = os.path.join(BASE, r'GPBASE软件页面 - 诚哥EG\底图.png')
-LOGO = os.path.join(BASE, r'GPBASE软件页面 - 诚哥EG\ppse2.png')
+import paths
+
+BASE = paths.APP_DIR
+FONT_MAIN = paths.res('font.ttf')
+PLATE = paths.res('plate.png')
+LOGO = paths.res('ppse.png')
 
 DW, DH = 480.0, 800.0
 
