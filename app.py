@@ -1006,17 +1006,33 @@ def open_browser():
         log.warning('打开浏览器失败')
 
 
+def is_our_server(port, timeout=2.0):
+    """端口上跑的是不是我们自己。"""
+    try:
+        import urllib.request
+        with urllib.request.urlopen(f'http://127.0.0.1:{port}/api/options',
+                                    timeout=timeout) as r:
+            data = json.loads(r.read().decode('utf-8'))
+            return 'defaults' in data
+    except Exception:
+        return False
+
+
 def port_free(port):
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         return s.connect_ex(('127.0.0.1', port)) != 0
 
 
 def main():
-    global CFG
+    global CFG, PORT
     setup_logging()
     paths.ensure_dirs()
     paths.seed_assets()
     CFG = B.load_config()
+    try:
+        PORT = int(CFG.get('port') or PORT)
+    except Exception:
+        pass
     st = load_settings()
     if st.get('out_dir'):
         try:
@@ -1047,10 +1063,21 @@ def main():
     log.info('输出目录  : %s', CFG['out_dir'])
 
     if not port_free(PORT):
-        log.warning('端口 %d 已被占用，直接打开浏览器', PORT)
-        say(f'端口 {PORT} 已被占用，可能已经开着了： http://127.0.0.1:{PORT}')
-        open_browser()
-        return 0
+        if is_our_server(PORT):
+            log.warning('程序已经在运行（端口 %d），直接打开浏览器', PORT)
+            say(f'已经在运行： http://127.0.0.1:{PORT}')
+            open_browser()
+            return 0
+        msg = (f'端口 {PORT} 被其他程序占用了，本程序起不来。\n\n'
+               f'两个办法：\n'
+               f'1) 关掉占用该端口的程序\n'
+               f'2) 打开 config.json，把 "port" 改成别的数字（比如 8778），再双击 GPBase.exe')
+        log.error('端口 %d 被其他程序占用', PORT)
+        if getattr(sys, 'frozen', False):
+            paths.message_box(msg)
+        else:
+            say(msg)
+        return 3
 
     global HTTPD
     srv = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
