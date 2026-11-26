@@ -26,7 +26,7 @@ import paths
 import render as R
 import batch as B
 
-APP_VERSION = '1.5'
+APP_VERSION = '1.6'
 PORT = 8777
 HTTPD = None
 CFG = None
@@ -505,8 +505,8 @@ button.mini{padding:2px 8px;font-size:11px;border-radius:5px}
 
     <label>输出格式</label>
     <select id="fmt">
-      <option value="mv1">AVI · MS Video1 / CRAM（默认，对齐原片）</option>
-      <option value="mjpeg">AVI · MJPEG + PCM</option>
+      <option value="mjpeg">AVI · MJPEG + PCM（默认）</option>
+      <option value="mv1">AVI · MS Video1 / CRAM</option>
       <option value="raw">AVI · 未压缩 rawvideo（体积最大）</option>
       <option value="mp4">MP4 · H.264 + AAC（体积最小）</option>
     </select>

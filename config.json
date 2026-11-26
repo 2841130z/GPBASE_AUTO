@@ -31,9 +31,8 @@
   "bgm": "",
   "output": {
     "container": "avi",
-    "vcodec": "msvideo1",
-    "vtag": "CRAM",
-    "pix_fmt": "rgb555le",
+    "vcodec": "mjpeg",
+    "qscale": 3,
     "acodec": "pcm_s16le",
     "audio_rate": 48000,
     "audio_channels": 2
