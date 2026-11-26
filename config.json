@@ -28,5 +28,13 @@
     "dur": 0.28,
     "cursor": true
   },
-  "bgm": ""
+  "bgm": "",
+  "output": {
+    "container": "avi",
+    "vcodec": "mjpeg",
+    "qscale": 3,
+    "acodec": "pcm_s16le",
+    "audio_rate": 48000,
+    "audio_channels": 2
+  }
 }

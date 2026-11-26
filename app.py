@@ -26,7 +26,7 @@ import paths
 import render as R
 import batch as B
 
-APP_VERSION = '1.3'
+APP_VERSION = '1.4'
 PORT = 8777
 HTTPD = None
 CFG = None
@@ -350,12 +350,20 @@ def worker(job_id, payload):
         log.info('[%s] 音轨 片头原声=%s BGM进场=%s t_card=%.2fs 总长=%.1fs',
                  job_id, logo_sound, bgm_from, t_card, total)
 
-        name = B.slug(spec['name'] or spec['model'], 1) + '_' + job_id[:4] + '.mp4'
-        out = os.path.join(CFG['out_dir'], name)
-        job['stage'] = '渲染'
         cfg = dict(CFG)
         cfg['duration_sec'] = total
         cfg['spectrum'] = spectrum_on
+        cfg['output'] = dict(CFG.get('output') or {})
+        fmt = (payload.get('format') or '').lower()
+        if fmt:
+            B.apply_format(cfg, fmt)
+            log.info('[%s] 输出格式 %s / %s / %s', job_id,
+                     cfg['output'].get('container'), cfg['output'].get('vcodec'),
+                     cfg['output'].get('acodec'))
+
+        name = B.slug(spec['name'] or spec['model'], 1) + '_' + job_id[:4] + B.output_ext(cfg)
+        out = os.path.join(CFG['out_dir'], name)
+        job['stage'] = '渲染'
 
         B.render_video(spec, sp, wav, out, cfg,
                        progress=lambda f: job.update(progress=f),
@@ -495,6 +503,13 @@ button.mini{padding:2px 8px;font-size:11px;border-radius:5px}
 
     <label>片头素材（图片 / 视频）</label><select id="logo"></select>
 
+    <label>输出格式</label>
+    <select id="fmt">
+      <option value="mjpeg">AVI · MJPEG + PCM（推荐）</option>
+      <option value="raw">AVI · 未压缩 rawvideo（最大，最接近原片）</option>
+      <option value="mp4">MP4 · H.264 + AAC（最小）</option>
+    </select>
+
     <label>输出目录</label>
     <div class="row" style="grid-template-columns:1fr 62px 62px">
       <input id="outDir" spellcheck="false" placeholder="默认在程序目录下的 out">
@@ -537,6 +552,12 @@ function fillLists(keepBgm, keepLogo){
   document.getElementById('bgmDir').textContent = opts.dirs ? ('读取自 ' + opts.dirs.bgm) : '';
   document.getElementById('bgmDir').title = opts.dirs ? opts.dirs.bgm : '';
   if(opts.version) document.getElementById('ver').textContent = 'v' + opts.version;
+  if(opts.output){
+    const vc=opts.output.vcodec, fm=document.getElementById('fmt');
+    if(vc==='rawvideo') fm.value='raw';
+    else if(vc==='libx264') fm.value='mp4';
+    else fm.value='mjpeg';
+  }
 }
 
 async function refreshLists(){
@@ -737,6 +758,7 @@ function spec(){
   o.start=sel.start; o.end=sel.end;
   o.spectrum=document.getElementById('spec').checked;
   o.bgm_from=document.getElementById('bgmFrom').value;
+  o.format=document.getElementById('fmt').value;
   o.logo_sound=document.getElementById('logoSound').value;
   return o;
 }
@@ -881,6 +903,7 @@ class Handler(BaseHTTPRequestHandler):
         if p == '/api/options':
             return self._send(200, {'bgm': list_bgm(), 'logo': list_logo(),
                                     'version': APP_VERSION,
+                                    'output': CFG.get('output', {}),
                                     'dirs': {'bgm': paths.ext('bgm'),
                                              'logo': paths.ext('logo'),
                                              'out': CFG['out_dir']},
@@ -937,7 +960,8 @@ class Handler(BaseHTTPRequestHandler):
                 with open(fp, 'rb') as f:
                     data = f.read()
                 log.info('下载 %s (%.2f MB)', name, len(data) / 1048576)
-                return self._send(200, data, 'video/mp4')
+                ct = 'video/x-msvideo' if name.lower().endswith('.avi') else 'video/mp4'
+                return self._send(200, data, ct)
             return self._send(404, 'not found', 'text/plain')
         if p == '/favicon.ico':
             return self._send(204, b'', 'image/x-icon')

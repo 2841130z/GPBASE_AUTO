@@ -318,6 +318,72 @@ def default_logo():
     return R.LOGO if os.path.exists(R.LOGO) else None
 
 
+def output_ext(cfg):
+    o = cfg.get('output') or {}
+    c = (o.get('container') or 'avi').lower().lstrip('.')
+    return '.' + c
+
+
+def encode_args(cfg, out_path):
+    """按 config.output 生成 ffmpeg 编码参数。
+
+    vcodec 支持三种：
+        mjpeg      帧内 JPEG，体积中等，兼容性好（默认）
+        rawvideo   完全不压缩 bgr24，最接近 GPbase带音频.avi，体积巨大
+        libx264    H.264，体积最小（配 mp4 容器）
+    """
+    o = dict(cfg.get('output') or {})
+    container = (o.get('container') or
+                 os.path.splitext(out_path)[1].lstrip('.') or 'avi').lower()
+    vcodec = o.get('vcodec') or ('mjpeg' if container == 'avi' else 'libx264')
+    acodec = o.get('acodec') or ('pcm_s16le' if container == 'avi' else 'aac')
+
+    args = ['-c:v', vcodec]
+    if vcodec == 'rawvideo':
+        args += ['-pix_fmt', o.get('pix_fmt', 'bgr24')]
+    elif vcodec == 'mjpeg':
+        args += ['-q:v', str(o.get('qscale', 3)),
+                 '-pix_fmt', o.get('pix_fmt', 'yuvj420p')]
+    elif vcodec.startswith('libx'):
+        args += ['-preset', str(o.get('preset', 'medium')),
+                 '-crf', str(o.get('crf', cfg.get('crf', 19))),
+                 '-pix_fmt', o.get('pix_fmt', 'yuv420p')]
+    else:
+        args += ['-pix_fmt', o.get('pix_fmt', 'yuv420p')]
+
+    args += ['-c:a', acodec]
+    if acodec.startswith('pcm'):
+        args += ['-ar', str(o.get('audio_rate', 48000)),
+                 '-ac', str(o.get('audio_channels', 2))]
+    else:
+        args += ['-b:a', str(o.get('audio_bitrate', '192k'))]
+
+    if container == 'mp4':
+        args += ['-movflags', '+faststart']
+    return args
+
+
+PRESETS = {
+    # 名称: (容器, 视频编码, 音频编码, 额外参数说明)
+    'mjpeg':  ('avi', 'mjpeg', 'pcm_s16le'),
+    'raw':    ('avi', 'rawvideo', 'pcm_s16le'),
+    'mp4':    ('mp4', 'libx264', 'aac'),
+}
+
+
+def apply_format(cfg, preset):
+    """把前端选择的格式写进 cfg['output']。"""
+    p = PRESETS.get((preset or '').lower())
+    if not p:
+        return cfg
+    out = dict(cfg.get('output') or {})
+    out['container'], out['vcodec'], out['acodec'] = p
+    out.setdefault('audio_rate', 48000)
+    out.setdefault('audio_channels', 2)
+    cfg['output'] = out
+    return cfg
+
+
 def render_video(spec, sp, wav, out_mp4, cfg, progress=None, logo_name=None):
     w, h = int(cfg['width']), int(cfg['height'])
     fps = int(cfg['fps'])
@@ -354,13 +420,13 @@ def render_video(spec, sp, wav, out_mp4, cfg, progress=None, logo_name=None):
     spec_on = bool(cfg.get('spectrum', True))
     reader = FrameReader(logo_path, w, h, fps) if is_video else None
 
+    err_path = out_mp4 + '.ffmpeg.log'
+    errf = open(err_path, 'wb')
     p = subprocess.Popen(
         [FFMPEG, '-hide_banner', '-loglevel', 'error', '-y',
          '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{w}x{h}', '-r', str(fps), '-i', '-',
-         '-i', wav, '-c:v', 'libx264', '-preset', 'medium', '-crf', str(cfg.get('crf', 19)),
-         '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest',
-         '-movflags', '+faststart', out_mp4],
-        stdin=subprocess.PIPE)
+         '-i', wav] + encode_args(cfg, out_mp4) + ['-shortest', out_mp4],
+        stdin=subprocess.PIPE, stderr=errf)
 
     try:
         for i in range(n):
@@ -370,14 +436,34 @@ def render_video(spec, sp, wav, out_mp4, cfg, progress=None, logo_name=None):
             if reader is not None and delay <= t < delay + logo_dur:
                 logo_img = reader.next()
             fr = R.frame(els, q, t, cfg2, blk, logo_path, logo_img)
-            p.stdin.write(fr.tobytes())
+            try:
+                p.stdin.write(fr.tobytes())
+            except (BrokenPipeError, OSError):
+                break
             if progress and i % 10 == 0:
                 progress(i / max(1, n))
     finally:
         if reader is not None:
             reader.close()
-    p.stdin.close()
-    p.wait()
+        try:
+            p.stdin.close()
+        except Exception:
+            pass
+        p.wait()
+        errf.close()
+
+    if p.returncode != 0:
+        try:
+            with open(err_path, 'r', encoding='utf-8', errors='replace') as f:
+                detail = f.read().strip()
+        except Exception:
+            detail = ''
+        raise RuntimeError(f'ffmpeg 编码失败 (code {p.returncode})：{detail[-600:] or "无输出"}')
+
+    try:
+        os.remove(err_path)
+    except OSError:
+        pass
     return p.returncode
 
 
@@ -422,7 +508,7 @@ def main():
         spec = {k: (row.get(k) or '').strip() for k in
                 ('builder', 'fighter', 'scale', 'cls', 'model', 'name')}
         out = os.path.join(cfg['out_dir'],
-                           slug(spec['name'] or spec['model'], i) + '.mp4')
+                           slug(spec['name'] or spec['model'], i) + output_ext(cfg))
         print(f'[{i}/{len(rows)}] {spec["name"]}', flush=True)
         render_video(spec, sp, wav, out, cfg,
                      progress=lambda f, k=i: print(f'   {k} {f*100:5.1f}%', flush=True)
