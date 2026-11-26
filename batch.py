@@ -303,6 +303,21 @@ class FrameReader:
             pass
 
 
+def default_logo():
+    """默认片头：logo/ 里的 PPSE.avi，其次任意素材，最后内置图片。"""
+    d = paths.ext('logo')
+    p = os.path.join(d, 'PPSE.avi')
+    if os.path.exists(p):
+        return p
+    try:
+        for f in sorted(os.listdir(d)):
+            if f.lower().endswith(VIDEO_EXT + ('.png', '.webp', '.jpg', '.jpeg')):
+                return os.path.join(d, f)
+    except OSError:
+        pass
+    return R.LOGO if os.path.exists(R.LOGO) else None
+
+
 def render_video(spec, sp, wav, out_mp4, cfg, progress=None, logo_name=None):
     w, h = int(cfg['width']), int(cfg['height'])
     fps = int(cfg['fps'])
@@ -314,6 +329,8 @@ def render_video(spec, sp, wav, out_mp4, cfg, progress=None, logo_name=None):
         cand = os.path.join(paths.ext('logo'), os.path.basename(logo_name))
         if os.path.exists(cand):
             logo_path = cand
+    if not logo_path:
+        logo_path = default_logo()
 
     is_video = bool(logo_path) and logo_path.lower().endswith(VIDEO_EXT)
     delay = float(intro.get('delay', 0.0))
@@ -324,7 +341,6 @@ def render_video(spec, sp, wav, out_mp4, cfg, progress=None, logo_name=None):
     else:
         logo_dur = float(intro.get('logo_in', 0.0)) + float(intro.get('logo_hold', 0.0))
         fade_out = 0.0
-        logo_path = logo_path or R.LOGO
 
     t_card = delay + logo_dur + gap
     cfg2 = dict(cfg)

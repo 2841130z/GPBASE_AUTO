@@ -26,7 +26,7 @@ import paths
 import render as R
 import batch as B
 
-APP_VERSION = '1.2'
+APP_VERSION = '1.3'
 PORT = 8777
 HTTPD = None
 CFG = None
@@ -217,7 +217,7 @@ def logo_path_for(name):
         cand = os.path.join(paths.ext('logo'), os.path.basename(name))
         if os.path.exists(cand):
             return cand
-    return R.LOGO
+    return B.default_logo() or R.LOGO
 
 
 def clip_range(payload):
@@ -530,9 +530,10 @@ function fillLists(keepBgm, keepLogo){
                               :'<option value="">（bgm 文件夹为空）</option>';
   if(cv && opts.bgm.indexOf(cv)>=0) bgm.value=cv;
   if(opts.cfg.bgm_name && opts.bgm.indexOf(opts.cfg.bgm_name)>=0) bgm.value=opts.cfg.bgm_name;
-  lg.innerHTML='<option value="">默认（config 指定）</option>'+
-               opts.logo.map(f=>`<option>${f}</option>`).join('');
+  lg.innerHTML=opts.logo.length?opts.logo.map(f=>`<option>${f}</option>`).join('')
+                              :'<option value="">（logo 文件夹为空）</option>';
   if(cl && opts.logo.indexOf(cl)>=0) lg.value=cl;
+  else if(opts.logo.indexOf('PPSE.avi')>=0) lg.value='PPSE.avi';
   document.getElementById('bgmDir').textContent = opts.dirs ? ('读取自 ' + opts.dirs.bgm) : '';
   document.getElementById('bgmDir').title = opts.dirs ? opts.dirs.bgm : '';
   if(opts.version) document.getElementById('ver').textContent = 'v' + opts.version;
