@@ -4,8 +4,8 @@
   "logo": "",
   "bgm_name": "",
   "bgm_start_sec": 30,
-  "width": 1080,
-  "height": 1800,
+  "width": 480,
+  "height": 800,
   "fps": 30,
   "duration_sec": 12,
   "crf": 19,
@@ -31,8 +31,9 @@
   "bgm": "",
   "output": {
     "container": "avi",
-    "vcodec": "mjpeg",
-    "qscale": 3,
+    "vcodec": "msvideo1",
+    "vtag": "CRAM",
+    "pix_fmt": "rgb555le",
     "acodec": "pcm_s16le",
     "audio_rate": 48000,
     "audio_channels": 2

@@ -26,7 +26,7 @@ import paths
 import render as R
 import batch as B
 
-APP_VERSION = '1.4'
+APP_VERSION = '1.5'
 PORT = 8777
 HTTPD = None
 CFG = None
@@ -505,9 +505,10 @@ button.mini{padding:2px 8px;font-size:11px;border-radius:5px}
 
     <label>输出格式</label>
     <select id="fmt">
-      <option value="mjpeg">AVI · MJPEG + PCM（推荐）</option>
-      <option value="raw">AVI · 未压缩 rawvideo（最大，最接近原片）</option>
-      <option value="mp4">MP4 · H.264 + AAC（最小）</option>
+      <option value="mv1">AVI · MS Video1 / CRAM（默认，对齐原片）</option>
+      <option value="mjpeg">AVI · MJPEG + PCM</option>
+      <option value="raw">AVI · 未压缩 rawvideo（体积最大）</option>
+      <option value="mp4">MP4 · H.264 + AAC（体积最小）</option>
     </select>
 
     <label>输出目录</label>
@@ -556,6 +557,7 @@ function fillLists(keepBgm, keepLogo){
     const vc=opts.output.vcodec, fm=document.getElementById('fmt');
     if(vc==='rawvideo') fm.value='raw';
     else if(vc==='libx264') fm.value='mp4';
+    else if(vc==='msvideo1') fm.value='mv1';
     else fm.value='mjpeg';
   }
 }

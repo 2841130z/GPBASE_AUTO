@@ -339,7 +339,12 @@ def encode_args(cfg, out_path):
     acodec = o.get('acodec') or ('pcm_s16le' if container == 'avi' else 'aac')
 
     args = ['-c:v', vcodec]
-    if vcodec == 'rawvideo':
+    if o.get('vtag'):
+        args += ['-vtag', str(o['vtag'])]
+    if vcodec == 'msvideo1':
+        # ffmpeg 的 msvideo1 只支持 rgb555le（pal8 会被忽略）
+        args += ['-pix_fmt', o.get('pix_fmt', 'rgb555le')]
+    elif vcodec == 'rawvideo':
         args += ['-pix_fmt', o.get('pix_fmt', 'bgr24')]
     elif vcodec == 'mjpeg':
         args += ['-q:v', str(o.get('qscale', 3)),
@@ -364,10 +369,17 @@ def encode_args(cfg, out_path):
 
 
 PRESETS = {
-    # 名称: (容器, 视频编码, 音频编码, 额外参数说明)
+    # 名称: (容器, 视频编码, 音频编码)
+    'mv1':    ('avi', 'msvideo1', 'pcm_s16le'),   # MS Video 1 / CRAM，对齐参考片
     'mjpeg':  ('avi', 'mjpeg', 'pcm_s16le'),
     'raw':    ('avi', 'rawvideo', 'pcm_s16le'),
     'mp4':    ('mp4', 'libx264', 'aac'),
+}
+
+# 每个预设的额外参数
+PRESET_EXTRA = {
+    'mv1': {'vtag': 'CRAM', 'pix_fmt': 'rgb555le'},
+    'raw': {'vtag': None, 'pix_fmt': 'bgr24'},
 }
 
 
@@ -377,7 +389,13 @@ def apply_format(cfg, preset):
     if not p:
         return cfg
     out = dict(cfg.get('output') or {})
+    # 换格式时先清掉上一个预设特有的参数，避免串味
+    for k in ('vtag', 'pix_fmt', 'qscale'):
+        out.pop(k, None)
     out['container'], out['vcodec'], out['acodec'] = p
+    for k, v in PRESET_EXTRA.get((preset or '').lower(), {}).items():
+        if v is not None:
+            out[k] = v
     out.setdefault('audio_rate', 48000)
     out.setdefault('audio_channels', 2)
     cfg['output'] = out
