@@ -87,10 +87,35 @@ gpbase-auto/
 |---|---|
 | plate | 底图路径（480×800 设计稿，任意分辨率会等比缩放） |
 | font | 字体，默认 `PPSE\汉仪综艺体简.TTF` |
-| width / height | 输出尺寸，默认 1080×1800 |
+| port | 前端端口，默认 8777（被占用时改成 8778 等） |
+| width / height | 输出尺寸，默认 480×800（对齐硬件） |
 | duration_sec | 单条时长（含片头） |
 | intro.* | 片头各段时长，见下 |
 | bgm / bgm_start_sec | BGM 与截取起点 |
+| output.* | 输出格式，见下 |
+
+## 输出格式
+
+默认 **AVI + MJPEG + PCM S16LE 48kHz 立体声**，480×800 / 30fps。
+前端「输出格式」下拉可切四种，对应 `PRESETS`：
+
+| 预设 | 容器 | 视频 | 音频 | 12 秒约 |
+|---|---|---|---|---|
+| `mjpeg`（默认） | avi | mjpeg / yuvj420p | pcm_s16le | 19 MB |
+| `mv1` | avi | msvideo1 / CRAM / rgb555 | pcm_s16le | 4 MB |
+| `raw` | avi | rawvideo / bgr24 | pcm_s16le | 398 MB |
+| `mp4` | mp4 | libx264 / yuv420p | aac | 0.5 MB |
+
+```json
+"output": {
+  "container": "avi", "vcodec": "mjpeg", "qscale": 3,
+  "acodec": "pcm_s16le", "audio_rate": 48000, "audio_channels": 2
+}
+```
+
+> 注意：ffmpeg 的 `msvideo1` 编码器只支持 `rgb555le`，**做不出参考片那种 pal8**。
+> 要 pal8 得用别的工具再转一道。`qscale` 越小画质越好、文件越大（1~5 常用）。
+
 
 片头现在是四段串联：
 
