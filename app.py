@@ -26,7 +26,7 @@ import paths
 import render as R
 import batch as B
 
-APP_VERSION = '1.1'
+APP_VERSION = '1.2'
 PORT = 8777
 HTTPD = None
 CFG = None

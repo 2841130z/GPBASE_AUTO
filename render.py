@@ -29,7 +29,7 @@ A = {
     ],
     'big': (32, 450, 459, 600),       # 大 NAME 框
     'big_lines': [(489, 521), (525, 557)],
-    'top_x': (10, 470), 'top_y': 30.0, 'top_n': 60,
+    'top_x': (10, 470), 'top_y': 18.0, 'top_n': 60,
     'bot_x': (10, 470), 'bot_y': 796.0, 'bot_n': 84,
 }
 
@@ -329,26 +329,37 @@ def reveal_end(cfg, n_items, wipe=None):
 CURSOR_C = (206, 252, 255)
 
 
-def _blocks(draw, q, x0, x1, y_base, n, heights, gap=0.85):
+def _blocks(draw, q, x0, x1, y_base, n, heights, gap=0.85, downward=False):
+    """bar 从 y_base 长出：downward=False 向上伸展，True 向下悬垂。
+
+    亮面永远在「顶端」——也就是律动的前沿那一侧。
+    """
     bw = (x1 - x0)/n
     for i in range(n):
         h = max(1.0, heights[i])
         bx = x0 + i*bw + gap*0.5
-        draw.rectangle([bx*q, (y_base - h)*q, (bx + bw - gap)*q, y_base*q], fill=BLK_B + (255,))
-        draw.rectangle([bx*q, (y_base - h)*q, (bx + bw - gap)*q, (y_base - h + 0.8)*q],
-                       fill=BLK_T + (255,))
+        if downward:
+            top, bot = y_base, y_base + h
+            draw.rectangle([bx*q, top*q, (bx + bw - gap)*q, bot*q], fill=BLK_B + (255,))
+            draw.rectangle([bx*q, (bot - 0.8)*q, (bx + bw - gap)*q, bot*q],
+                           fill=BLK_T + (255,))
+        else:
+            top, bot = y_base - h, y_base
+            draw.rectangle([bx*q, top*q, (bx + bw - gap)*q, bot*q], fill=BLK_B + (255,))
+            draw.rectangle([bx*q, top*q, (bx + bw - gap)*q, (top + 0.8)*q],
+                           fill=BLK_T + (255,))
 
 
 def render_blocks_only(q, spectrum):
-    """透明底频谱层（顶/底两条）。"""
+    """透明底频谱层（顶条向下悬垂，底条向上伸展）。"""
     im = Image.new('RGBA', (int(round(DW*q)), int(round(DH*q))), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     n = A['top_n']
     hs = [1.2 + 9.0*spectrum[(i*len(spectrum))//n % len(spectrum)] for i in range(n)]
-    _blocks(d, q, A['top_x'][0], A['top_x'][1], A['top_y'], n, hs)
+    _blocks(d, q, A['top_x'][0], A['top_x'][1], A['top_y'], n, hs, downward=True)
     n2 = A['bot_n']
     hs2 = [1.6 + 17.0*spectrum[(i*len(spectrum))//n2 % len(spectrum)] for i in range(n2)]
-    _blocks(d, q, A['bot_x'][0], A['bot_x'][1], A['bot_y'], n2, hs2)
+    _blocks(d, q, A['bot_x'][0], A['bot_x'][1], A['bot_y'], n2, hs2, downward=False)
     return im
 
 
