@@ -350,16 +350,29 @@ def encode_args(cfg, out_path):
         args += ['-q:v', str(o.get('qscale', 3)),
                  '-pix_fmt', o.get('pix_fmt', 'yuvj420p')]
     elif vcodec.startswith('libx'):
-        args += ['-preset', str(o.get('preset', 'medium')),
-                 '-crf', str(o.get('crf', cfg.get('crf', 19))),
-                 '-pix_fmt', o.get('pix_fmt', 'yuv420p')]
+        args += ['-preset', str(o.get('preset', 'medium'))]
+        if o.get('profile'):
+            args += ['-profile:v', str(o['profile'])]
+        if o.get('level'):
+            args += ['-level', str(o['level'])]
+        if o.get('bf') is not None:
+            args += ['-bf', str(o['bf'])]
+        if o.get('vbitrate'):
+            br = str(o['vbitrate'])
+            args += ['-b:v', br, '-maxrate', br,
+                     '-bufsize', str(_double_rate(br))]
+        else:
+            args += ['-crf', str(o.get('crf', cfg.get('crf', 19)))]
+        args += ['-pix_fmt', o.get('pix_fmt', 'yuv420p')]
     else:
         args += ['-pix_fmt', o.get('pix_fmt', 'yuv420p')]
 
     args += ['-c:a', acodec]
-    if acodec.startswith('pcm'):
-        args += ['-ar', str(o.get('audio_rate', 48000)),
-                 '-ac', str(o.get('audio_channels', 2))]
+    if acodec.startswith('pcm') or 'mp3' in acodec:
+        if 'audio_rate' in o or acodec.startswith('pcm') or 'mp3' in acodec:
+            args += ['-ar', str(o.get('audio_rate', 48000))]
+        args += ['-ac', str(o.get('audio_channels', 2)),
+                 '-b:a', str(o.get('audio_bitrate', '128k'))]
     else:
         args += ['-b:a', str(o.get('audio_bitrate', '192k'))]
 
@@ -368,8 +381,18 @@ def encode_args(cfg, out_path):
     return args
 
 
+def _double_rate(br):
+    """'1600k' -> '3200k'，用于 maxrate/bufsize。"""
+    try:
+        v = float(str(br).rstrip('kK'))
+        return f'{int(v * 2)}k'
+    except Exception:
+        return '3200k'
+
+
 PRESETS = {
     # 名称: (容器, 视频编码, 音频编码)
+    'device': ('mp4', 'libx264', 'libmp3lame'),   # 对齐设备自带片：Baseline + MP3
     'mv1':    ('avi', 'msvideo1', 'pcm_s16le'),   # MS Video 1 / CRAM，对齐参考片
     'mjpeg':  ('avi', 'mjpeg', 'pcm_s16le'),
     'raw':    ('avi', 'rawvideo', 'pcm_s16le'),
@@ -378,22 +401,29 @@ PRESETS = {
 
 # 每个预设的额外参数
 PRESET_EXTRA = {
+    'device': {'profile': 'baseline', 'level': '3.0', 'bf': 0, 'pix_fmt': 'yuv420p',
+               'preset': 'fast', 'vbitrate': '1800k',
+               'audio_bitrate': '128k', 'audio_rate': 44100, 'audio_channels': 2},
     'mv1': {'vtag': 'CRAM', 'pix_fmt': 'rgb555le'},
     'raw': {'vtag': None, 'pix_fmt': 'bgr24'},
 }
 
+# 换预设时必须清掉的键（避免上一个预设的参数串味）
+_FORMAT_KEYS = ('vtag', 'pix_fmt', 'qscale', 'profile', 'level', 'bf',
+                'vbitrate', 'crf', 'preset', 'audio_bitrate')
+
 
 def apply_format(cfg, preset):
     """把前端选择的格式写进 cfg['output']。"""
-    p = PRESETS.get((preset or '').lower())
+    name = (preset or '').lower()
+    p = PRESETS.get(name)
     if not p:
         return cfg
     out = dict(cfg.get('output') or {})
-    # 换格式时先清掉上一个预设特有的参数，避免串味
-    for k in ('vtag', 'pix_fmt', 'qscale'):
+    for k in _FORMAT_KEYS:
         out.pop(k, None)
     out['container'], out['vcodec'], out['acodec'] = p
-    for k, v in PRESET_EXTRA.get((preset or '').lower(), {}).items():
+    for k, v in PRESET_EXTRA.get(name, {}).items():
         if v is not None:
             out[k] = v
     out.setdefault('audio_rate', 48000)

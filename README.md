@@ -102,9 +102,13 @@ gpbase-auto/
 | 预设 | 容器 | 视频 | 音频 | 12 秒约 |
 |---|---|---|---|---|
 | `mjpeg`（默认） | avi | mjpeg / yuvj420p | pcm_s16le | 19 MB |
+| `device` | mp4 | **h264 Constrained Baseline** / bf=0 | **mp3** 44.1k | 1.6 MB |
 | `mv1` | avi | msvideo1 / CRAM / rgb555 | pcm_s16le | 4 MB |
 | `raw` | avi | rawvideo / bgr24 | pcm_s16le | 398 MB |
-| `mp4` | mp4 | libx264 / yuv420p | aac | 0.5 MB |
+| `mp4` | mp4 | libx264 High / yuv420p | aac | 0.5 MB |
+
+`device` 是照设备自带那 22 个片子反推出来的：**H.264 Constrained Baseline + 无 B 帧 +
+MP3**，解码压力最小、读卡最少，电池场景首选。
 
 ```json
 "output": {
