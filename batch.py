@@ -432,7 +432,8 @@ def apply_format(cfg, preset):
     return cfg
 
 
-def render_video(spec, sp, wav, out_mp4, cfg, progress=None, logo_name=None):
+def render_video(spec, sp, wav, out_mp4, cfg, progress=None, logo_name=None,
+                 plate=None):
     w, h = int(cfg['width']), int(cfg['height'])
     fps = int(cfg['fps'])
     q = w / R.DW
@@ -463,6 +464,8 @@ def render_video(spec, sp, wav, out_mp4, cfg, progress=None, logo_name=None):
                          'wipe': float(intro.get('card_in', 0.45)),
                          'fade_out': fade_out}
 
+    if not plate:
+        plate = cfg.get('plate')
     els = R.build_elements(spec, q=q)
     n = len(sp)
     spec_on = bool(cfg.get('spectrum', True))
@@ -483,7 +486,7 @@ def render_video(spec, sp, wav, out_mp4, cfg, progress=None, logo_name=None):
             logo_img = None
             if reader is not None and delay <= t < delay + logo_dur:
                 logo_img = reader.next()
-            fr = R.frame(els, q, t, cfg2, blk, logo_path, logo_img)
+            fr = R.frame(els, q, t, cfg2, blk, logo_path, logo_img, plate=plate)
             try:
                 p.stdin.write(fr.tobytes())
             except (BrokenPipeError, OSError):
@@ -570,3 +573,70 @@ def main():
 
 if __name__ == '__main__':
     main()
+
+
+# ---------------- 主题（底图 + 片头） ----------------
+PLATE_EXT = ('.png', '.jpg', '.jpeg', '.webp')
+IMG_EXT = ('.png', '.jpg', '.jpeg', '.webp')
+
+
+def list_plates():
+    """[(主题名, 底图路径)]；先看 exe 旁边的 plates/，再退回内置。"""
+    found = {}
+    for d in (paths.ext('plates'), paths.res('plates')):
+        if not os.path.isdir(d):
+            continue
+        for f in sorted(os.listdir(d)):
+            if not f.lower().endswith(PLATE_EXT):
+                continue
+            name = os.path.splitext(f)[0]
+            if name.lower() in ('plate',):
+                name = 'PPSE'
+            found.setdefault(name, os.path.join(d, f))
+    return sorted(found.items(), key=lambda kv: kv[0].lower())
+
+
+def list_intro_files():
+    d = paths.ext('logo')
+    if not os.path.isdir(d):
+        return []
+    return sorted(f for f in os.listdir(d)
+                  if f.lower().endswith(VIDEO_EXT + IMG_EXT))
+
+
+def match_intro(name, files):
+    """给主题名配片头：name_latest > name > 名字里含 name。"""
+    low = name.lower()
+    for want in (low + '_latest', low):
+        for f in files:
+            if os.path.splitext(f)[0].lower() == want:
+                return f
+    for f in files:
+        if low in f.lower():
+            return f
+    return None
+
+
+def list_themes():
+    files = list_intro_files()
+    out = []
+    for name, plate in list_plates():
+        out.append({'name': name, 'plate': plate,
+                    'intro': match_intro(name, files)})
+    return out
+
+
+def resolve_theme(name=None):
+    """返回 (plate_path, intro_filename, 主题名)。"""
+    themes = list_themes()
+    if not themes:
+        return None, None, None
+    pick = None
+    if name:
+        for t in themes:
+            if t['name'].lower() == str(name).lower():
+                pick = t
+                break
+    if pick is None:
+        pick = themes[0]
+    return pick['plate'], pick['intro'], pick['name']

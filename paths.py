@@ -32,22 +32,21 @@ def ext(*parts):
 
 
 def ensure_dirs():
-    for d in ('bgm', 'logo', 'out', 'logs'):
+    for d in ('bgm', 'logo', 'plates', 'out', 'logs'):
         os.makedirs(ext(d), exist_ok=True)
 
 
-def seed_assets():
-    """首次运行：把内置的片头素材放进 logo/（文件夹为空时才做）。"""
+def _seed_dir(name, skip_ext=('.txt', '.gitkeep')):
     import shutil
-    dst = ext('logo')
+    dst = ext(name)
     try:
         existing = [f for f in os.listdir(dst)
-                    if not f.lower().endswith(('.txt', '.gitkeep'))]
+                    if not f.lower().endswith(skip_ext)]
     except OSError:
         return
     if existing:
         return
-    src_dir = res('logo')
+    src_dir = res(name)
     if not os.path.isdir(src_dir):
         return
     for f in os.listdir(src_dir):
@@ -57,6 +56,12 @@ def seed_assets():
                 shutil.copyfile(src, os.path.join(dst, f))
             except Exception:
                 pass
+
+
+def seed_assets():
+    """首次运行：把内置的片头素材放进 logo/，内置底图放进 plates/。"""
+    _seed_dir('logo')
+    _seed_dir('plates')
 
 
 def open_folder(path):

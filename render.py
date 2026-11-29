@@ -195,9 +195,9 @@ def build_elements(spec, q=1.0):
 CURSOR = (206, 252, 255)
 
 
-def compose(els, q, progresses, alpha=1.0, cursor=True):
+def compose(els, q, progresses, alpha=1.0, cursor=True, plate=None):
     """底图 + 按进度横向扫出的文字层。"""
-    im = plate_image(q).copy()
+    im = plate_image(q, plate).copy()
     d = ImageDraw.Draw(im)
     for el, p in zip(els, progresses):
         if p <= 0:
@@ -219,9 +219,9 @@ def compose(els, q, progresses, alpha=1.0, cursor=True):
     return im
 
 
-def render_card(spec, q=1.0):
+def render_card(spec, q=1.0, plate=None):
     els = build_elements(spec, q)
-    return compose(els, q, [1.0]*len(els), cursor=False)
+    return compose(els, q, [1.0]*len(els), cursor=False, plate=plate)
 
 
 def _black(q):
@@ -244,7 +244,7 @@ def wipe_x(im, p):
     return out
 
 
-def frame(els, q, t, cfg, blocks=None, logo_path=None, logo_img=None):
+def frame(els, q, t, cfg, blocks=None, logo_path=None, logo_img=None, plate=None):
     """按绝对时间 t 合成一帧 RGB。
 
     时间线（cfg['_timeline'] 由 batch 按片头素材实际时长算好）：
@@ -252,7 +252,7 @@ def frame(els, q, t, cfg, blocks=None, logo_path=None, logo_img=None):
     """
     intro = cfg.get('intro') or {}
     if not intro.get('enabled'):
-        im = compose(els, q, [1.0]*len(els), cursor=False)
+        im = compose(els, q, [1.0]*len(els), cursor=False, plate=plate)
         return _over(im, blocks)
 
     lw = intro.get('logo_w', 340)
@@ -306,7 +306,7 @@ def frame(els, q, t, cfg, blocks=None, logo_path=None, logo_img=None):
         progs = [1.0] * len(els)
         cursor = False
 
-    im = compose(els, q, progs, cursor=cursor)
+    im = compose(els, q, progs, cursor=cursor, plate=plate)
     im = _over(im, blocks)
     return wipe_x(im, wprog)
 

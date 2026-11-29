@@ -26,7 +26,7 @@ import paths
 import render as R
 import batch as B
 
-APP_VERSION = '1.7'
+APP_VERSION = '1.8'
 PORT = 8777
 HTTPD = None
 CFG = None
@@ -212,6 +212,22 @@ def norm_spec(payload):
     return {k: (payload.get(k) or '').strip() or DEFAULTS[k] for k in FIELDS}
 
 
+def resolve_assets(payload):
+    """按 theme 决定用哪张底图、哪个片头。
+
+    theme = 主题名  -> 底图和片头成套切换
+    theme = custom  -> 底图沿用默认主题，片头用 payload['logo']
+    """
+    theme = (payload.get('theme') or '').strip()
+    if theme and theme.lower() != 'custom':
+        plate, intro, name = B.resolve_theme(theme)
+        if plate:
+            return plate, intro, name
+    plate, _, _ = B.resolve_theme(CFG.get('default_theme'))
+    logo = (payload.get('logo') or '').strip()
+    return plate, (logo or None), 'custom'
+
+
 def logo_path_for(name):
     if name:
         cand = os.path.join(paths.ext('logo'), os.path.basename(name))
@@ -275,7 +291,8 @@ def render_preview(payload, w=760):
     spec = norm_spec(payload)
     q = w / R.DW
     mode = payload.get('mode') or 'card'
-    lp = logo_path_for(payload.get('logo'))
+    plate, intro_name, _theme = resolve_assets(payload)
+    lp = logo_path_for(intro_name)
     if mode == 'intro':
         w0, h0 = int(CFG['width']), int(CFG['height'])
         if is_video(lp):
@@ -283,7 +300,7 @@ def render_preview(payload, w=760):
             if im is not None:
                 return im
         return R.render_intro_logo(q, 1.0, lp, CFG.get('intro', {}).get('logo_w', 340))
-    im = R.render_card(spec, q=q)
+    im = R.render_card(spec, q=q, plate=plate)
     if (payload.get('spectrum') is False) or str(payload.get('spectrum')) == '0':
         return im.convert('RGB')
     start, dur = clip_range(payload)
@@ -315,7 +332,8 @@ def worker(job_id, payload):
         intro = CFG.get('intro') or {}
         delay = float(intro.get('delay', 0.0))
         gap = float(intro.get('gap', 0.0))
-        lp = logo_path_for(payload.get('logo'))
+        plate, intro_name, theme_name = resolve_assets(payload)
+        lp = logo_path_for(intro_name)
         is_vid = is_video(lp)
         logo_dur = (B.probe_duration(lp) if is_vid else
                     float(intro.get('logo_in', 0.0)) + float(intro.get('logo_hold', 0.0)))
@@ -326,6 +344,8 @@ def worker(job_id, payload):
             log.info('[%s] 片头视频没有音轨，忽略原声', job_id)
         t_card = delay + logo_dur + gap
         total = t_card + dur
+        log.info('[%s] 主题=%s 底图=%s 片头=%s', job_id, theme_name,
+                 os.path.basename(plate or ''), intro_name or '（无）')
 
         job['stage'] = '计算频谱'
         if spectrum_on:
@@ -367,7 +387,7 @@ def worker(job_id, payload):
 
         B.render_video(spec, sp, wav, out, cfg,
                        progress=lambda f: job.update(progress=f),
-                       logo_name=payload.get('logo') or None)
+                       logo_name=intro_name, plate=plate)
         try:
             os.remove(wav)
         except OSError:
@@ -501,7 +521,12 @@ button.mini{padding:2px 8px;font-size:11px;border-radius:5px}
       <label for="spec" style="margin:0;color:#cfdae4">显示音乐律动柱子（上下频谱）</label>
     </div>
 
-    <label>片头素材（图片 / 视频）</label><select id="logo"></select>
+    <label>主题（底图 + 片头）</label>
+    <select id="theme"></select>
+    <div id="logoRow" style="display:none">
+      <label>自定义片头</label>
+      <select id="logo"></select>
+    </div>
 
     <label>输出格式</label>
     <select id="fmt">
@@ -551,6 +576,12 @@ function fillLists(keepBgm, keepLogo){
                               :'<option value="">（logo 文件夹为空）</option>';
   if(cl && opts.logo.indexOf(cl)>=0) lg.value=cl;
   else if(opts.logo.indexOf('PPSE.avi')>=0) lg.value='PPSE.avi';
+  const th=document.getElementById('theme');
+  const names=(opts.themes||[]).map(t=>t.name);
+  th.innerHTML=names.map(n=>`<option value="${n}">${n}</option>`).join('')+
+               '<option value="custom">自定义（只换片头）</option>';
+  if(opts.default_theme && names.indexOf(opts.default_theme)>=0) th.value=opts.default_theme;
+  toggleLogoRow();
   document.getElementById('bgmDir').textContent = opts.dirs ? ('读取自 ' + opts.dirs.bgm) : '';
   document.getElementById('bgmDir').title = opts.dirs ? opts.dirs.bgm : '';
   if(opts.version) document.getElementById('ver').textContent = 'v' + opts.version;
@@ -748,6 +779,11 @@ document.getElementById('bgm').addEventListener('change', e=>{
 document.getElementById('spec').addEventListener('change', ()=>schedule());
 ['bgmFrom','logoSound'].forEach(id=>document.getElementById(id)
   .addEventListener('change', ()=>schedule()));
+function toggleLogoRow(){
+  const v=document.getElementById('theme').value;
+  document.getElementById('logoRow').style.display=(v==='custom')?'block':'none';
+}
+document.getElementById('theme').addEventListener('change',()=>{ toggleLogoRow(); preview(); });
 document.getElementById('logo').addEventListener('change', ()=>preview());
 document.getElementById('refresh').addEventListener('click', ()=>preview());
 document.querySelectorAll('input[type=text],#name,#model,#scale,#cls,#builder,#fighter')
@@ -757,6 +793,7 @@ function spec(){
   const o={mode};
   for(const k of F) o[k]=document.getElementById(k).value;
   o.bgm=document.getElementById('bgm').value;
+  o.theme=document.getElementById('theme').value;
   o.logo=document.getElementById('logo').value;
   o.start=sel.start; o.end=sel.end;
   o.spectrum=document.getElementById('spec').checked;
@@ -904,7 +941,13 @@ class Handler(BaseHTTPRequestHandler):
         if p in ('/', '/index.html'):
             return self._send(200, PAGE, 'text/html; charset=utf-8')
         if p == '/api/options':
+            themes = []
+            for t in B.list_themes():
+                themes.append({'name': t['name'], 'intro': t['intro']})
             return self._send(200, {'bgm': list_bgm(), 'logo': list_logo(),
+                                    'themes': themes,
+                                    'default_theme': CFG.get('default_theme') or
+                                    (themes[0]['name'] if themes else ''),
                                     'version': APP_VERSION,
                                     'output': CFG.get('output', {}),
                                     'dirs': {'bgm': paths.ext('bgm'),

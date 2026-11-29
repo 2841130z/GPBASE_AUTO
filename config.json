@@ -36,5 +36,6 @@
     "acodec": "pcm_s16le",
     "audio_rate": 48000,
     "audio_channels": 2
-  }
+  },
+  "default_theme": "PPSE"
 }
